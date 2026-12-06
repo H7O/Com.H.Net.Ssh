@@ -16,24 +16,23 @@ Includes full async/await support on every target, including .NET Standard 2.0 (
     <RepositoryUrl>https://github.com/H7O/Com.H.Net.Ssh</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>SFTP;Async;SSH</PackageTags>
-    <PackageReleaseNotes>11.0.0
+    <PackageReleaseNotes>11.0.1
 
-* New: a net11.0 build, for .NET 11. The netstandard2.0, net8.0, net9.0 and net10.0 builds stay,
-  so nothing changes for a project on an earlier .NET. The major version is 11 because it follows
-  the .NET generation. Nothing was removed or renamed: code that builds against 10.2.1 builds
-  against 11.0.0 as it is.
-* New: SFtpClient.HostKeyFingerprint, which is optional. Set it to the server's host key
-  fingerprint ("SHA256:...") and the client refuses a server that shows another key, before the
-  login is sent, with an SshConnectionException that names both fingerprints. Left unset, any host
-  key is accepted, as before. SFtpClient.ServerHostKeyFingerprint holds the fingerprint the server
-  showed, so a caller can trust a server on the first connection and hold it to that key afterwards.
-* Fixed: SFtpFileInfo.Size was always zero. ListFiles, GetFileInfo and their async versions now
-  fill it in.
-* Faster: an upload into a folder that exists asks the server about that folder only, one request
-  whatever the depth. Before, Upload and UploadAsync asked about every folder above the file, from
-  the top, on every call.
-* Readme: a private key in OpenSSH's own format (what ssh-keygen writes) works as it is. The readme
-  said it had to be converted to PEM.
+* The SSH.NET dependency moves from 2026.0.0 or later to 2026.0.1 or later, so a project that
+  installs this package gets it without asking for it. SSH.NET 2026.0.1 is a bugfix and hardening
+  release: it is faster on connections with high latency, fixes the reading of PuTTY ECDSA
+  private keys, and hardens its SCP client (GHSA-h4g8-5qcx-7ccw). This package uses SSH.NET's
+  SFTP client only, so its own calls were not open to what that advisory describes.
+* The other dependencies move from 10.0.13 or later to 10.0.15 or later:
+  Microsoft.Extensions.Logging.Abstractions and System.IO.Hashing on every framework, and
+  Microsoft.Bcl.AsyncInterfaces, Microsoft.Bcl.Cryptography and System.Formats.Asn1 on .NET
+  Standard 2.0 (which is what .NET Framework uses).
+* Nothing in this package's own code changed, and no API was added, changed or removed.
+
+11.0.0 added a net11.0 build and SFtpClient.HostKeyFingerprint, an optional check of the server's
+host key, fixed SFtpFileInfo.Size being zero, and made an upload into a folder that exists ask
+the server about that folder only:
+https://www.nuget.org/packages/Com.H.Net.Ssh/11.0.0#releasenotes-body-tab
 
 10.2.1 fixed two uploads into the same new remote folder at once making one of them fail:
 https://www.nuget.org/packages/Com.H.Net.Ssh/10.2.1#releasenotes-body-tab
@@ -44,17 +43,17 @@ https://www.nuget.org/packages/Com.H.Net.Ssh/10.2.0#releasenotes-body-tab
 Upgrading from 10.0.x or 2.x? 10.1.0 merged the netstandard2.0 and net8.0+ packages into one and
 raised the dependency floors (including SSH.NET 2026.0.0). Its notes list every change:
 https://www.nuget.org/packages/Com.H.Net.Ssh/10.1.0#releasenotes-body-tab</PackageReleaseNotes>
-    <AssemblyVersion>11.0.0.0</AssemblyVersion>
-    <FileVersion>11.0.0.0</FileVersion>
+    <AssemblyVersion>11.0.1.0</AssemblyVersion>
+    <FileVersion>11.0.1.0</FileVersion>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageRequireLicenseAcceptance>True</PackageRequireLicenseAcceptance>
     <RootNamespace>Com.H.Net.Ssh</RootNamespace>
-    <Version>11.0.0</Version>
+    <Version>11.0.1</Version>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
 
     <!-- Deterministic builds for reproducibility -->
     <Deterministic>true</Deterministic>
-    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true' or '$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true' or '$(GITHUB_ACTIONS)' == 'true' or '$(Configuration)' == 'Release'">true</ContinuousIntegrationBuild>
 
     <!-- Source Link - enables stepping into source code when debugging -->
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
@@ -74,19 +73,33 @@ https://www.nuget.org/packages/Com.H.Net.Ssh/10.1.0#releasenotes-body-tab</Packa
          stepping independent of that, and of GitHub being reachable at all. This library is four
          files, so the cost is a few KB. -->
     <EmbedAllSources>true</EmbedAllSources>
+
+    <!-- Stop a pack before it builds anything unless it is Release. See RequireReleaseForPack. -->
+    <BeforePack>RequireReleaseForPack;$(BeforePack)</BeforePack>
   </PropertyGroup>
 
+  <!-- Visual Studio's Pack command packs whichever configuration is selected, and a Debug
+       package is unoptimised and compiled with DEBUG defined. Every Release build also sets
+       ContinuousIntegrationBuild (above), so a pack from Visual Studio comes out the same as
+       one from the command line. -->
+  <Target Name="RequireReleaseForPack" Condition="'$(Configuration)' != 'Release'">
+    <Error Text="Com.H.Net.Ssh must be packed from the Release configuration, but this pack is $(Configuration). Switch the configuration to Release, or run: dotnet pack .\src\Com.H.Net.Ssh.csproj -c Release" />
+  </Target>
+
   <ItemGroup>
-    <!-- Open-ended range: 2026.0.0 is the floor (the first release carrying the fix for
-         GHSA-q939-rpr3-3284), with no ceiling, so a consumer is free to resolve forward to any
-         newer SSH.NET without waiting on a release of this package.
+    <!-- Open-ended range: 2026.0.1 is the floor, with no ceiling, so a consumer is free to
+         resolve forward to any newer SSH.NET without waiting on a release of this package.
+         2026.0.1 is a bugfix and hardening release: faster on high-latency connections, and a
+         hardened SCP client (GHSA-h4g8-5qcx-7ccw; this package uses the SFTP client only).
+         2026.0.0 was the first release carrying the fix for GHSA-q939-rpr3-3284.
+         NuGet's advisory feed can be behind SSH.NET's own release notes: read both.
          Two things worth knowing when revisiting this:
          - NuGet resolves to the LOWEST version satisfying a range, so a consumer that asks for
-           nothing else gets exactly 2026.0.0. Raising this floor is what moves consumers forward.
-         - "[2026.0.0,)" and a bare "2026.0.0" mean the same thing to NuGet, and pack normalises
-           this to the bare form. Seeing "2026.0.0" in the published .nuspec is expected and does
+           nothing else gets exactly 2026.0.1. Raising this floor is what moves consumers forward.
+         - "[2026.0.1,)" and a bare "2026.0.1" mean the same thing to NuGet, and pack normalises
+           this to the bare form. Seeing "2026.0.1" in the published .nuspec is expected and does
            not mean the version was pinned. -->
-    <PackageReference Include="SSH.NET" Version="[2026.0.0,)" />
+    <PackageReference Include="SSH.NET" Version="[2026.0.1,)" />
 
     <!-- Not used by this library's own code. It is referenced only to raise the floor on a
          dependency SSH.NET brings in transitively: SSH.NET asks for 8.0.3, which sits on the
@@ -94,19 +107,19 @@ https://www.nuget.org/packages/Com.H.Net.Ssh/10.1.0#releasenotes-body-tab</Packa
          of support a newly discovered vulnerability gets no patched release on it, so consumers
          would have nowhere to upgrade to. Pointing at the .NET 10 line keeps that escape hatch
          open. Raising this also pulls Microsoft.Extensions.DependencyInjection.Abstractions
-         (8.0.2 -> 10.0.13) along with it, so that one needs no reference of its own.
+         (8.0.2 -> 10.0.15) along with it, so that one needs no reference of its own.
          Drop this if SSH.NET ever stops depending on it. -->
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="[10.0.13,)" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="[10.0.15,)" />
 
     <!-- Also not used directly. SSH.NET brings this in on every target at 10.0.10; referenced
          here only to hold the floor at the latest release. -->
-    <PackageReference Include="System.IO.Hashing" Version="[10.0.13,)" />
+    <PackageReference Include="System.IO.Hashing" Version="[10.0.15,)" />
 
     <!-- Source Link for GitHub. PrivateAssets="All" keeps it out of the .nuspec entirely, so it
          never reaches a consumer and its version is a build-time concern only. Left pinned rather
          than ranged so builds stay reproducible. Since it never ships, it need not match the
          version the other Com.H packages use. -->
-    <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.402" PrivateAssets="All" />
+    <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.404" PrivateAssets="All" />
   </ItemGroup>
 
   <!-- Polyfill package for netstandard2.0. Brings IAsyncDisposable, IAsyncEnumerable/IAsyncEnumerator,
@@ -117,7 +130,7 @@ https://www.nuget.org/packages/Com.H.Net.Ssh/10.1.0#releasenotes-body-tab</Packa
        dependency as a minimum, NuGet resolves to the HIGHEST of those minimums, so every request is
        satisfied. Only an exact pin, such as "[10.0.10]", could conflict here. -->
   <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
-    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="[10.0.13,)" />
+    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="[10.0.15,)" />
 
     <!-- Neither is used directly. Both are pulled in by SSH.NET at 10.0.10 on the legacy path and
          are referenced here only to hold the floor at the latest release. They live in this group
@@ -125,8 +138,8 @@ https://www.nuget.org/packages/Com.H.Net.Ssh/10.1.0#releasenotes-body-tab</Packa
          System.Formats.Asn1 reaches it via SSH.NET's netstandard2.0 group and
          Microsoft.Bcl.Cryptography via SSH.NET's net462 group. Neither is in the net8.0+ graphs,
          so keeping them out of the unconditional group spares modern consumers the references. -->
-    <PackageReference Include="System.Formats.Asn1" Version="[10.0.13,)" />
-    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="[10.0.13,)" />
+    <PackageReference Include="System.Formats.Asn1" Version="[10.0.15,)" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="[10.0.15,)" />
   </ItemGroup>
 
   <ItemGroup>
